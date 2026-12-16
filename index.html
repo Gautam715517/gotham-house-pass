@@ -293,7 +293,7 @@ async function runHost(){
   const ev = () => slug(S.title,S.date);
   let HK = await hostKey();
   const gid = g => decJ(g.url.split("#t.")[1].split(".")[0]).i;
-  const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date,x:S.guests.filter(g=>g.e===ev()&&g.x).map(gid),s:S.sheet?{u:S.sheet.url,k:S.sheet.door}:undefined});
+  const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date,x:S.guests.filter(g=>g.e===ev()&&g.x).map(gid).concat((S.gone||[]).filter(z=>z.e===ev()).map(z=>z.i)),s:S.sheet?{u:S.sheet.url,k:S.sheet.door}:undefined});
   let srcMap = {};
   function showFriends(){ if(S.friendsUrl && /^https:\/\/docs\.google\.com\//.test(S.friendsUrl)){ $("hFriendsLink").href = S.friendsUrl; $("hFriends").style.display = ""; } }
   showFriends();
@@ -365,12 +365,20 @@ async function runHost(){
       op.onclick = () => window.open(g.url,"_blank");
       const rm = document.createElement("button"); rm.className = "ghost"; rm.textContent = g.x ? "Restore" : "Cancel";
       rm.onclick = () => { g.x = !g.x; save(); render(); refreshPair(); $("hMsg").textContent = "Show the door phone the pairing code again to update it."; };
-      if(g.x) act.append(rm); else act.append(cp,op,rm); li.append(nm,act); list.append(li);
+      if(g.x){
+        const del = document.createElement("button"); del.className = "ghost"; del.textContent = "Delete";
+        del.onclick = () => { (S.gone ||= []).push({e:g.e,i:gid(g)}); S.guests.splice(S.guests.indexOf(g),1); save(); render(); refreshPair(); };
+        act.append(rm,del);
+      } else act.append(cp,op,rm); li.append(nm,act); list.append(li);
     });
   }
   render();
   $("hAdd").onclick = async () => {
-    const names = $("hNames").value.split("\n").map(s=>s.trim()).filter(Boolean);
+    const active = new Set(S.guests.filter(g => g.e === ev() && !g.x).map(g => g.n.toLowerCase()));
+    const typed = $("hNames").value.split("\n").map(s=>s.trim()).filter(Boolean);
+    const names = [...new Set(typed)].filter(n => !active.has(n.toLowerCase()));
+    const dupes = typed.length - names.length;
+    if(!names.length && dupes){ $("hMsg").textContent = "Everyone listed already has a pass."; return }
     if(!S.title || !S.date){ $("hMsg").textContent = "Add the event name and date first."; return }
     if(!names.length){ $("hMsg").textContent = "Add at least one name."; return }
     $("hMsg").textContent = "Creating…";
@@ -387,7 +395,7 @@ async function runHost(){
       S.guests.push({i:id,n,e:ev(),url}); rows.push({i:id,ev:S.title+" "+S.date,n,url,list:srcMap[n.toLowerCase()]||"events"});
     }
     if(S.sheet){ try{ await post(S.sheet.url,{a:"add",k:S.sheet.key,rows}) }catch(e){ $("hMsg").textContent = "Passes made, but the sheet didn't update. Check your connection."; } }
-    save(); $("hNames").value = ""; $("hMsg").textContent = names.length + " pass" + (names.length>1?"es":"") + " ready"; render();
+    save(); $("hNames").value = ""; $("hMsg").textContent = names.length + " pass" + (names.length>1?"es":"") + " ready" + (dupes ? " (" + dupes + " skipped, already had a pass)" : ""); render();
   };
   $("hBackup").onclick = async () => { const t = "GHKEY." + encJ(HK.raw); try{ await navigator.clipboard.writeText(t); $("hKeyMsg").textContent = "Backup copied"; }catch(e){ prompt("Copy this backup", t) } };
   $("hRestoreBtn").onclick = async () => {
