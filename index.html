@@ -106,7 +106,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div class="qrbox"><canvas id="qr" width="41" height="41"></canvas></div>
     <div class="bar"><i id="qrBar"></i></div>
     <p class="clock" id="clock">--:--:--</p>
-    <p class="live"><span class="pulse"></span>Live pass · code refreshes every 10 s</p>
+    <p class="live"><span class="pulse"></span>Live pass · code refreshes every 6 s</p>
   </div>
 </section>
 
@@ -166,8 +166,8 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 <script src="lib/jsQR.js"></script>
 <script>
 {
-const WIN = 10000;          // code changes every 10 s
-const SKEW = 3;             // accept codes up to 30 s old/new (phone clock drift)
+const WIN = 6000;           // code changes every 6 s
+const SKEW = 3;             // accept codes up to 18 s old/new (phone clock drift)
 const EC = {name:"ECDSA",namedCurve:"P-256"}, SIG = {name:"ECDSA",hash:"SHA-256"};
 const te = new TextEncoder(), td = new TextDecoder();
 const $ = id => document.getElementById(id);
