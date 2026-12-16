@@ -126,7 +126,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div class="row" style="justify-content:space-between"><b>Door phone</b><button class="ghost" id="hPairBtn">Show pairing code</button></div>
     <div id="hPair" style="display:none;text-align:center">
       <div class="pairqr"><canvas id="pairQr"></canvas></div>
-      <p class="note">On the door phone, open the door page and tap "Pair with host", then point it at this code. The door can only check passes, never create them.</p>
+      <p class="note">On the door phone, open the door page and tap "Pair with host", then point it at this code. The door can only check passes, never create them. After you cancel a guest, have the door scan this code again.</p>
     </div>
   </div>
   <div class="card">
@@ -235,7 +235,8 @@ async function runHost(){
   const save = () => store.set("gh-host",S);
   const ev = () => slug(S.title,S.date);
   let HK = await hostKey();
-  const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date});
+  const gid = g => decJ(g.url.split("#t.")[1].split(".")[0]).i;
+  const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date,x:S.guests.filter(g=>g.e===ev()&&g.x).map(gid)});
   const refreshPair = () => { if($("hPair").style.display!=="none") drawQr($("pairQr"),pairText(),"M") };
   const evLine = () => { $("hEvent").textContent = S.title && S.date ? "Event code: " + ev() : ""; refreshPair(); };
   $("hTitle").oninput = e => {S.title = e.target.value.trim(); save(); evLine()};
@@ -251,15 +252,15 @@ async function runHost(){
     const list = $("hList"); list.textContent = "";
     S.guests.filter(g => g.e === ev()).forEach(g => {
       const li = document.createElement("li");
-      const nm = document.createElement("span"); nm.textContent = g.n;
+      const nm = document.createElement("span"); nm.textContent = g.n + (g.x ? " (cancelled)" : ""); if(g.x) nm.style.cssText = "text-decoration:line-through;opacity:.5";
       const act = document.createElement("div"); act.className = "act";
       const cp = document.createElement("button"); cp.textContent = "Copy link";
       cp.onclick = async () => { try{ await navigator.clipboard.writeText(g.url); cp.textContent = "Copied"; }catch(e){ prompt("Copy this link", g.url); } setTimeout(()=>cp.textContent="Copy link",1500) };
       const op = document.createElement("button"); op.className = "ghost"; op.textContent = "View";
       op.onclick = () => window.open(g.url,"_blank");
-      const rm = document.createElement("button"); rm.className = "ghost"; rm.textContent = "Remove";
-      rm.onclick = () => { S.guests.splice(S.guests.indexOf(g),1); save(); render(); };
-      act.append(cp,op,rm); li.append(nm,act); list.append(li);
+      const rm = document.createElement("button"); rm.className = "ghost"; rm.textContent = g.x ? "Restore" : "Cancel";
+      rm.onclick = () => { g.x = !g.x; save(); render(); refreshPair(); $("hMsg").textContent = "Show the door phone the pairing code again to update it."; };
+      if(g.x) act.append(rm); else act.append(cp,op,rm); li.append(nm,act); list.append(li);
     });
   }
   render();
@@ -319,14 +320,15 @@ function runDoor(){
   async function pairWith(text){
     const [tag, pub, ev] = text.split(".");
     if(tag !== "GHP") return verdict("bad","Not a pairing code","","Scan the pairing code on the host's phone.");
-    try{ await pubKey(pub); const e = decJ(ev); D.pair = {pub, e:e.e, t:e.t, d:e.d}; }catch(err){ return verdict("bad","Pairing failed","","") }
+    try{ await pubKey(pub); const e = decJ(ev); D.pair = {pub, e:e.e, t:e.t, d:e.d, x:e.x||[]}; }catch(err){ return verdict("bad","Pairing failed","","") }
     save(); hostPub = await pubKey(D.pair.pub); pairing = false; setupLine(); renderLog();
-    $("dMode").textContent = ""; verdict("good","Paired", D.pair.t, D.pair.d + ". Ready to scan guests.");
+    const nx = D.pair.x.length;
+    $("dMode").textContent = ""; verdict("good","Paired", D.pair.t, D.pair.d + ". " + (nx ? nx + " cancelled pass" + (nx>1?"es":"") + " blocked. " : "") + "Ready to scan guests.");
   }
   async function check(text){
     if(pairing) return pairWith(text);
     const parts = text.split(".");
-    if(parts[0]==="GHP") return verdict("warn","That's a pairing code","","Tap Re-pair first if you meant to pair this phone.");
+    if(parts[0]==="GHP"){ if(D.pair && parts[1]===D.pair.pub) return pairWith(text); return verdict("warn","That's a pairing code","","Tap Re-pair first if you meant to pair this phone."); }
     if(parts.length!==6 || parts[0]!=="GH2") return verdict("bad","Not a Gotham House pass","","");
     const [, P, G, C, wS, Sg] = parts; let p;
     try{ p = decJ(P) }catch(e){ return verdict("bad","Invalid pass","","") }
@@ -335,6 +337,7 @@ function runDoor(){
     if(!await verifyB(gk, Sg, P+"."+G+"."+wS)) return verdict("bad","Fake pass","","The live code doesn't match this pass.");
     if(Math.abs(Number(wS) - Math.floor(Date.now()/WIN)) > SKEW) return verdict("bad","Expired code",p.n,"Looks like a screenshot or an old copy. Ask them to open the live pass.");
     if(p.e !== D.pair.e) return verdict("bad","Wrong event",p.n,"This pass is for another event.");
+    if((D.pair.x||[]).includes(p.i)) return verdict("bad","Pass cancelled",p.n,"The host cancelled this pass. Do not admit.");
     const s = seen();
     if(s[p.i]) return verdict("warn","Already inside",p.n,"Checked in at " + tm(s[p.i].at) + ". Do not admit twice.");
     s[p.i] = {n:p.n,at:Date.now()}; save(); renderLog();
