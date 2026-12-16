@@ -76,6 +76,10 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 /* door */
 #door .cam{position:relative;width:100%;aspect-ratio:3/4;max-height:62svh;background:#111;border-radius:18px;overflow:hidden;margin-top:16px}
 #door video{width:100%;height:100%;object-fit:cover}
+#door .paused{position:absolute;inset:0;display:grid;place-items:center;background:repeating-linear-gradient(135deg,#141413 0 14px,#1b1a18 14px 28px)}
+#door .paused::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:2px;background:#6a675f;transform:rotate(-35deg)}
+#door .paused span{position:relative;z-index:1;background:#000;padding:8px 16px;border-radius:999px;color:#cfc9bc;font-size:15px;border:1px solid #444}
+#door .cam.live .paused{display:none}
 #door .frame{position:absolute;inset:18%;border:2px solid rgba(255,255,255,.7);border-radius:16px}
 .stat{display:flex;justify-content:space-between;margin-top:12px;color:var(--dim);font-size:14px}
 #verdict{position:fixed;inset:0;display:none;place-content:center;text-align:center;padding:24px;z-index:9}
@@ -177,13 +181,13 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 </div></section>
 
 <section id="door" class="view"><div class="wrap">
-  <img class="logo" src="logo.png" alt="Gotham House">
-  <h1>Door</h1>
-  <div id="dSetup" class="card" style="text-align:center">
-    <p id="dPaired" class="pill">Not paired yet</p>
-    <div class="row" style="margin-top:14px;justify-content:center"><button id="dStart">Start scanning</button><button class="ghost" id="dPair">Pair with host</button></div>
-    <p class="note">Keep the phone's clock on automatic. Allow camera access when asked.</p>
-  </div>
+  <img class="logo" src="logo.png" alt="Gotham House" style="width:56px;height:56px">
+  <div style="text-align:center;margin-top:10px"><p id="dPaired" class="pill">Not paired yet</p></div>
+  <p class="note" id="dMode" style="text-align:center;margin:8px 0 0"></p>
+  <div class="cam" id="dCam"><video id="vid" playsinline muted></video><div class="frame"></div><div class="paused" id="dPaused"><span>Scanner paused</span></div></div>
+  <div class="row" style="margin-top:12px;justify-content:center"><button id="dStart">Start scanning</button><button class="ghost" id="dPair">Pair with host</button></div>
+  <div class="stat"><span id="dEv"></span><span><b id="dCount">0</b> checked in</span></div>
+  <ul class="log" id="dLog"></ul>
   <div class="card brief" id="dBrief">
     <b>Door briefing · read before guests arrive</b>
     <ol>
@@ -194,14 +198,8 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
       <li>Amber "Already inside" or red "Fake" / "Cancelled": don't admit. Text the host if unsure.</li>
     </ol>
   </div>
-  <div id="dScan" style="display:none">
-    <p class="note" id="dMode" style="text-align:center"></p>
-    <div class="cam"><video id="vid" playsinline muted></video><div class="frame"></div></div>
-    <div class="stat"><span id="dEv"></span><span><b id="dCount">0</b> checked in</span></div>
-
-    <ul class="log" id="dLog"></ul>
-    <div class="row" style="margin-top:14px"><button class="ghost" id="dStop">Stop camera</button><button class="ghost" id="dClear">Reset tonight's list</button></div>
-  </div>
+  <p class="note" style="text-align:center">Keep this phone's clock on automatic. Allow camera access when asked.</p>
+  <div class="row" style="margin-top:6px;justify-content:center"><button class="ghost" id="dClear">Reset tonight's list</button></div>
 </div></section>
 
 <div id="verdict"><div><p class="big" id="vBig"></p><p class="nm" id="vName"></p><p class="why" id="vWhy"></p><p id="vTip"></p><br><button id="vNext">Next guest</button></div></div>
@@ -411,10 +409,12 @@ function runDoor(){
   const seen = () => (D.seen[D.pair.e] ||= {});
   function setupLine(){
     $("dPaired").textContent = D.pair ? "Paired · " + D.pair.t + " · " + D.pair.d : "Not paired yet";
-    $("dStart").style.display = D.pair ? "" : "none";
-    $("dPair").textContent = D.pair ? "Re-pair" : "Pair with host";
+    $("dStart").style.display = D.pair && !pairing ? "" : "none";
+    $("dStart").textContent = stream && !pairing ? "Pause scanning" : "Start scanning";
+    $("dPair").textContent = pairing && stream ? "Cancel pairing" : D.pair ? "Re-pair" : "Pair with host";
+    $("dCam").classList.toggle("live", !!stream);
+    $("dPaused").firstChild.textContent = pairing && stream ? "" : "Scanner paused";
   }
-  setupLine();
   function renderLog(){
     if(!D.pair) return;
     const rows = Object.values(seen()).sort((a,b)=>b.at-a.at);
@@ -434,7 +434,7 @@ function runDoor(){
     const [tag, pub, ev] = text.split(".");
     if(tag !== "GHP") return verdict("bad","Not a pairing code","","Scan the pairing code on the host's phone.");
     try{ await pubKey(pub); const e = decJ(ev); D.pair = {pub, e:e.e, t:e.t, d:e.d, x:e.x||[], s:e.s||null}; }catch(err){ return verdict("bad","Pairing failed","","") }
-    save(); hostPub = await pubKey(D.pair.pub); pairing = false; setupLine(); renderLog();
+    save(); hostPub = await pubKey(D.pair.pub); pairing = false; $("dMode").textContent = ""; setupLine(); renderLog();
     const nx = D.pair.x.length;
     $("dMode").textContent = ""; verdict("good","Paired", D.pair.t, D.pair.d + ". " + (nx ? nx + " cancelled pass" + (nx>1?"es":"") + " blocked. " : "") + "Ready to scan guests.");
   }
@@ -500,13 +500,21 @@ function runDoor(){
     try{
       stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:1280}},audio:false});
       vid.srcObject = stream; await vid.play();
-    }catch(e){ $("dPaired").textContent = "Camera not available: " + e.message; return }
-    $("dSetup").style.display = "none"; $("dScan").style.display = "block"; renderLog(); scan();
+    }catch(e){ stream = null; $("dMode").textContent = "Camera not available: " + e.message; setupLine(); return }
+    setupLine(); renderLog(); clearTimeout(timer); scan();
   }
-  $("dStart").onclick = async () => { hostPub = await pubKey(D.pair.pub); pairing = false; $("dMode").textContent = ""; startCam(); };
-  $("dPair").onclick = () => { pairing = true; $("dMode").textContent = "Point at the pairing code on the host's phone"; startCam(); };
-  $("dClear").onclick = () => { if(D.pair && confirm("Clear the "already inside" list on this phone? The sheet keeps its check-ins, but guests already scanned could get in a second time.")){ D.seen[D.pair.e] = {}; save(); renderLog(); } };
-  $("dStop").onclick = () => { if(stream) stream.getTracks().forEach(t=>t.stop()); stream = null; clearTimeout(timer); $("dScan").style.display="none"; $("dSetup").style.display="block"; setupLine(); };
+  function stopCam(){ if(stream) stream.getTracks().forEach(t=>t.stop()); stream = null; clearTimeout(timer); setupLine(); }
+  $("dStart").onclick = async () => {
+    if(stream){ stopCam(); return }
+    hostPub = await pubKey(D.pair.pub); pairing = false; $("dMode").textContent = ""; startCam();
+  };
+  $("dPair").onclick = () => {
+    if(pairing && stream){ pairing = false; $("dMode").textContent = ""; stopCam(); return }
+    if(stream) stopCam();
+    pairing = true; $("dMode").textContent = "Point at the pairing code on the host's phone"; startCam();
+  };
+  $("dClear").onclick = () => { if(D.pair && confirm("Clear the 'already inside' list on this phone? The sheet keeps its check-ins, but guests already scanned could get in a second time.")){ D.seen[D.pair.e] = {}; save(); renderLog(); } };
+  setupLine(); renderLog();
   window.__ghCheck = async (text, isPair) => { pairing = !!isPair; if(D.pair && !isPair) hostPub = await pubKey(D.pair.pub); await check(text); const r=[$("vBig").textContent,$("vName").textContent,$("vWhy").textContent]; $("verdict").className=""; busy=false; return r };
 }
 
