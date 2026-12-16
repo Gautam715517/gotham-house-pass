@@ -171,8 +171,8 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div class="row" style="margin-top:12px"><button class="ghost" id="hLoad" style="display:none">Load "Yes" guests from sheet</button><button id="hAdd">Create passes</button><span class="note" id="hMsg"></span></div>
     <ul class="glist" id="hList"></ul>
   </div>
-  <details class="card"><summary>Signing key backup</summary>
-    <p class="note">If this phone's browser data is cleared, the key is lost and you would need new passes. Copy the backup somewhere private (e.g. a locked note), and paste it here to restore on a new phone.</p>
+  <details class="card"><summary>Backup / move to another browser</summary>
+    <p class="note">The backup holds your signing key, your guest list and your sheet connection. Keep it private (e.g. a locked note). Paste it here in another browser or phone to carry everything over. If this browser's data is cleared without a backup, you would need new passes.</p>
     <div class="row"><button class="ghost" id="hBackup">Copy backup</button></div>
     <label for="hRestore">Restore from backup</label>
     <textarea id="hRestore" rows="3"></textarea>
@@ -397,12 +397,15 @@ async function runHost(){
     if(S.sheet){ try{ await post(S.sheet.url,{a:"add",k:S.sheet.key,rows}) }catch(e){ $("hMsg").textContent = "Passes made, but the sheet didn't update. Check your connection."; } }
     save(); $("hNames").value = ""; $("hMsg").textContent = names.length + " pass" + (names.length>1?"es":"") + " ready" + (dupes ? " (" + dupes + " skipped, already had a pass)" : ""); render();
   };
-  $("hBackup").onclick = async () => { const t = "GHKEY." + encJ(HK.raw); try{ await navigator.clipboard.writeText(t); $("hKeyMsg").textContent = "Backup copied"; }catch(e){ prompt("Copy this backup", t) } };
+  $("hBackup").onclick = async () => { const t = "GHKEY." + encJ(Object.assign({}, HK.raw, {host:S})); try{ await navigator.clipboard.writeText(t); $("hKeyMsg").textContent = "Backup copied"; }catch(e){ prompt("Copy this backup", t) } };
   $("hRestoreBtn").onclick = async () => {
     try{
       const s = decJ($("hRestore").value.trim().replace(/^GHKEY\./,""));
       await crypto.subtle.importKey("jwk",s.jwk,EC,false,["sign"]);
-      store.set("gh-hostkey",s); HK = await hostKey(); $("hRestore").value = ""; $("hKeyMsg").textContent = "Key restored"; refreshPair();
+      const host = s.host; delete s.host;
+      store.set("gh-hostkey",s);
+      if(host){ store.set("gh-host",host); location.reload(); return; }
+      HK = await hostKey(); $("hRestore").value = ""; $("hKeyMsg").textContent = "Key restored"; refreshPair();
     }catch(e){ $("hKeyMsg").textContent = "That backup isn't valid." }
   };
 }
