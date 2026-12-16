@@ -106,11 +106,11 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <p class="title" id="cTitle"></p>
     <p class="date" id="cDate"></p>
     <div class="rule"></div>
-    <p class="cl-lead">Enter your first and last name exactly as they appear on your ID to view your pass.</p>
+    <p class="cl-lead">Enter your first and last name to view your pass.</p>
     <input id="cFirst" autocomplete="given-name" placeholder="First name" required>
     <input id="cLast" autocomplete="family-name" placeholder="Last name" required>
     <button id="cGo" type="submit">View my pass</button>
-    <p class="cl-note" id="cMsg">Your name is locked to this pass and checked against your ID at the door.</p>
+    <p class="cl-note" id="cMsg">Your name is locked to this pass. At the door, just show your ID or Instagram so we know it’s you.</p>
   </form>
   <div class="pass" id="pass" style="display:none">
     <img class="logo" src="logo.png" alt="Gotham House">
@@ -146,7 +146,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     </div>
   </div>
   <div class="card">
-    <label for="hNames">Add guests, one full name per line (as on their ID)</label>
+    <label for="hNames">Add guests, one name per line</label>
     <textarea id="hNames" rows="4" placeholder="Jane Doe&#10;Alex Smith"></textarea>
     <div class="row" style="margin-top:12px"><button id="hAdd">Create passes</button><span class="note" id="hMsg"></span></div>
     <ul class="glist" id="hList"></ul>
@@ -375,7 +375,7 @@ function runDoor(){
     const shown = legal || p.n, inv = legal && legal.toLowerCase() !== p.n.toLowerCase() ? "Invited as " + p.n + ". " : "";
     if(s[p.i]) return verdict("warn","Already inside",shown,"Checked in at " + tm(s[p.i].at) + ". Do not admit twice.");
     s[p.i] = {n:shown,at:Date.now()}; save(); renderLog();
-    verdict("good","Welcome",shown,inv + "Check their ID matches this name.");
+    verdict("good","Welcome",shown,inv + "Quick check: their ID or Instagram shows this name.");
   }
   const bd = ("BarcodeDetector" in window) ? new BarcodeDetector({formats:["qr_code"]}) : null;
   async function scan(){
