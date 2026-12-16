@@ -148,6 +148,11 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div class="row" style="margin-top:12px"><button class="ghost" id="hSheetGo">Connect</button><span class="note" id="hSheetMsg"></span></div>
     <p class="note" id="hFriends" style="display:none">Friends' guest list for this event: <a id="hFriendsLink" target="_blank" rel="noopener" style="color:#e9e4d8">open sheet</a>. Share it with your friend (edit access). Anyone he marks Yes is pulled in by "Load Yes guests".</p>
   </details>
+  <div class="card" id="hStatus" style="display:none">
+    <div class="row" style="justify-content:space-between"><b>Tonight at the door</b><button class="ghost" id="hStatusGo" style="padding:6px 14px;min-height:36px;font-size:14px">Refresh</button></div>
+    <p id="hStatusLine" style="margin:8px 0 0;font-size:15px"></p>
+    <p class="note" id="hStatusWhen" style="margin:4px 0 0"></p>
+  </div>
   <div class="card">
     <div class="row" style="justify-content:space-between"><b>Door phone</b><button class="ghost" id="hPairBtn">Show pairing code</button></div>
     <div id="hPair" style="display:none;text-align:center">
@@ -193,9 +198,9 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <p class="note" id="dMode" style="text-align:center"></p>
     <div class="cam"><video id="vid" playsinline muted></video><div class="frame"></div></div>
     <div class="stat"><span id="dEv"></span><span><b id="dCount">0</b> checked in</span></div>
-    <p class="note" id="dSync" style="text-align:right;margin:4px 0 0"></p>
+
     <ul class="log" id="dLog"></ul>
-    <div class="row" style="margin-top:14px"><button class="ghost" id="dStop">Stop camera</button><button class="ghost" id="dClear">Reset tonight's list</button></div>
+    <div class="row" style="margin-top:14px"><button class="ghost" id="dStop">Stop camera</button></div>
   </div>
 </div></section>
 
@@ -294,8 +299,20 @@ async function runHost(){
   let srcMap = {};
   function showFriends(){ if(S.friendsUrl && /^https:\/\/docs\.google\.com\//.test(S.friendsUrl)){ $("hFriendsLink").href = S.friendsUrl; $("hFriends").style.display = ""; } }
   showFriends();
+  async function status(){
+    if(!S.sheet || !S.date) return;
+    $("hStatus").style.display = "";
+    try{
+      const r = await (await fetch(S.sheet.url + "?action=status&k=" + encodeURIComponent(S.sheet.key) + "&date=" + encodeURIComponent(S.date))).json();
+      if(r.error) throw new Error(r.error);
+      $("hStatusLine").textContent = r.checkedIn + " checked in of " + r.passes + " passes · " + r.named + (r.named===1?" guest":" guests") + " entered their name" + (r.lastIn ? " · last check-in " + String(r.lastIn).replace(/^\d{4}-\d\d-\d\d /,"") : "");
+      $("hStatusWhen").textContent = "Updated from the sheet at " + new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}) + ". Refreshes every minute. Check-ins arrive within seconds when the door phone has signal.";
+    }catch(e){ $("hStatusWhen").textContent = "Couldn't reach the sheet: " + e.message }
+  }
+  $("hStatusGo").onclick = status;
+  setInterval(status, 60000);
   function sheetUI(){
-    const on = !!S.sheet;
+    const on = !!S.sheet; if(on) status();
     $("hSheetState").textContent = on ? "Connected" : "Not connected";
     $("hLoad").style.display = on ? "" : "none";
     if(on){ $("hSheetUrl").value = S.sheet.url; }
@@ -489,7 +506,6 @@ function runDoor(){
   $("dStart").onclick = async () => { hostPub = await pubKey(D.pair.pub); pairing = false; $("dMode").textContent = ""; startCam(); };
   $("dPair").onclick = () => { pairing = true; $("dMode").textContent = "Point at the pairing code on the host's phone"; startCam(); };
   $("dStop").onclick = () => { if(stream) stream.getTracks().forEach(t=>t.stop()); stream = null; clearTimeout(timer); $("dScan").style.display="none"; $("dSetup").style.display="block"; setupLine(); };
-  $("dClear").onclick = () => { if(D.pair && confirm("Clear tonight's check-in list on this phone?")){ D.seen[D.pair.e] = {}; save(); renderLog(); } };
   window.__ghCheck = async (text, isPair) => { pairing = !!isPair; if(D.pair && !isPair) hostPub = await pubKey(D.pair.pub); await check(text); const r=[$("vBig").textContent,$("vName").textContent,$("vWhy").textContent]; $("verdict").className=""; busy=false; return r };
 }
 
