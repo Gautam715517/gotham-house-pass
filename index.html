@@ -146,6 +146,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <label for="hSheetKey">Sheet key</label>
     <input id="hSheetKey" type="password" autocomplete="off">
     <div class="row" style="margin-top:12px"><button class="ghost" id="hSheetGo">Connect</button><span class="note" id="hSheetMsg"></span></div>
+    <p class="note" id="hFriends" style="display:none">Friends' guest list for this event: <a id="hFriendsLink" target="_blank" rel="noopener" style="color:#e9e4d8">open sheet</a>. Share it with your friend (edit access). Anyone he marks Yes is pulled in by "Load Yes guests".</p>
   </details>
   <div class="card">
     <div class="row" style="justify-content:space-between"><b>Door phone</b><button class="ghost" id="hPairBtn">Show pairing code</button></div>
@@ -289,6 +290,9 @@ async function runHost(){
   let HK = await hostKey();
   const gid = g => decJ(g.url.split("#t.")[1].split(".")[0]).i;
   const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date,x:S.guests.filter(g=>g.e===ev()&&g.x).map(gid),s:S.sheet?{u:S.sheet.url,k:S.sheet.door}:undefined});
+  let srcMap = {};
+  function showFriends(){ if(S.friendsUrl && /^https:\/\/docs\.google\.com\//.test(S.friendsUrl)){ $("hFriendsLink").href = S.friendsUrl; $("hFriends").style.display = ""; } }
+  showFriends();
   function sheetUI(){
     const on = !!S.sheet;
     $("hSheetState").textContent = on ? "Connected" : "Not connected";
@@ -314,9 +318,12 @@ async function runHost(){
       const r = await (await fetch(S.sheet.url + "?action=guests&k=" + encodeURIComponent(S.sheet.key) + "&date=" + encodeURIComponent(S.date))).json();
       if(r.error) throw new Error(r.error);
       const have = new Set(S.guests.filter(g => g.e === ev()).map(g => g.n.toLowerCase()));
-      const fresh = r.names.filter(n => !have.has(n.toLowerCase()));
-      $("hNames").value = fresh.join("\n");
-      $("hMsg").textContent = fresh.length ? fresh.length + " new guest" + (fresh.length>1?"s":"") + " loaded. Check the list, then Create passes." : "Everyone marked Yes already has a pass.";
+      const fresh = r.guests.filter(g => !have.has(g.n.toLowerCase()));
+      srcMap = {}; fresh.forEach(g => srcMap[g.n.toLowerCase()] = g.list);
+      $("hNames").value = fresh.map(g => g.n).join("\n");
+      const nf = fresh.filter(g => g.list === "friends").length;
+      if(r.friendsUrl){ S.friendsUrl = r.friendsUrl; save(); showFriends(); }
+      $("hMsg").textContent = (fresh.length ? fresh.length + " new guest" + (fresh.length>1?"s":"") + " loaded" + (nf ? " (" + nf + " from your friend's list)" : "") + ". Check the list, then Create passes." : "Everyone marked Yes already has a pass.") + (r.noEventColumn ? " No column for this date in your Events tab." : "");
     }catch(e){ $("hMsg").textContent = "Couldn't load: " + e.message }
   };
   const refreshPair = () => { if($("hPair").style.display!=="none") drawQr($("pairQr"),pairText(),"M") };
@@ -361,7 +368,7 @@ async function runHost(){
       const C = await signB(HK.priv, P+"."+G);
       const D = encJ(S.sheet ? {t:S.title,d:S.date,s:S.sheet.url} : {t:S.title,d:S.date});
       const url = location.origin+location.pathname+"#t."+[P,G,C,K,D].join(".");
-      S.guests.push({i:id,n,e:ev(),url}); rows.push({i:id,ev:S.title+" "+S.date,n,url});
+      S.guests.push({i:id,n,e:ev(),url}); rows.push({i:id,ev:S.title+" "+S.date,n,url,list:srcMap[n.toLowerCase()]||"events"});
     }
     if(S.sheet){ try{ await post(S.sheet.url,{a:"add",k:S.sheet.key,rows}) }catch(e){ $("hMsg").textContent = "Passes made, but the sheet didn't update. Check your connection."; } }
     save(); $("hNames").value = ""; $("hMsg").textContent = names.length + " pass" + (names.length>1?"es":"") + " ready"; render();
