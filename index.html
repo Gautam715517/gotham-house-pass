@@ -193,6 +193,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <p class="note" id="dMode" style="text-align:center"></p>
     <div class="cam"><video id="vid" playsinline muted></video><div class="frame"></div></div>
     <div class="stat"><span id="dEv"></span><span><b id="dCount">0</b> checked in</span></div>
+    <p class="note" id="dSync" style="text-align:right;margin:4px 0 0"></p>
     <ul class="log" id="dLog"></ul>
     <div class="row" style="margin-top:14px"><button class="ghost" id="dStop">Stop camera</button><button class="ghost" id="dClear">Reset tonight's list</button></div>
   </div>
@@ -247,12 +248,12 @@ async function runTicket(h){
         ev.preventDefault();
         const f = $("cFirst").value.trim().replace(/\s+/g," "), l = $("cLast").value.trim().replace(/\s+/g," ");
         if(!f || !l){ $("cMsg").textContent = "Please enter both your first and last name."; return }
-        res(f + " " + l);
+        store.set("gh-fl-" + p.i, {f, l}); res(f + " " + l);
       }});
       store.set(nk, legal); $("claim").style.display = "none";
     }
     $("pass").style.display = "flex";
-    if(dd.s && !store.get("gh-sent-" + p.i, false)){ post(dd.s,{a:"claim",i:p.i,name:legal}).then(()=>store.set("gh-sent-" + p.i, true)).catch(()=>{}); }
+    if(dd.s && !store.get("gh-sent-" + p.i, false)){ post(dd.s,Object.assign({a:"claim",i:p.i,name:legal}, (()=>{const x=store.get("gh-fl-"+p.i,null);return x?{first:x.f,last:x.l}:{}})())).then(()=>store.set("gh-sent-" + p.i, true)).catch(()=>{}); }
     $("tTitle").textContent = dd.t; $("tDate").textContent = dd.d; $("tName").textContent = legal;
     const L = b64u(te.encode(legal));
     const gk = await crypto.subtle.importKey("pkcs8",unb64u(K),EC,false,["sign"]);
@@ -445,13 +446,21 @@ function runDoor(){
     verdict("good","Welcome",shown,inv);
   }
   let flushing = false;
+  function syncLine(){
+    const el = $("dSync"); if(!el) return;
+    if(!D.pair || !D.pair.s){ el.textContent = ""; return }
+    const n = (D.q||[]).length;
+    el.textContent = n ? "⏳ " + n + " check-in" + (n>1?"s":"") + " waiting to sync to the sheet (needs internet)" : "✓ All check-ins synced to the sheet";
+    el.style.color = n ? "#e0b04a" : "#6c6";
+  }
   async function flush(){
+    syncLine();
     if(flushing || !D.pair || !D.pair.s || !(D.q && D.q.length)) return;
     flushing = true;
-    try{ while(D.q.length){ await post(D.pair.s.u, D.q[0]); D.q.shift(); save(); } }catch(e){}
-    flushing = false;
+    try{ while(D.q.length){ await post(D.pair.s.u, D.q[0]); D.q.shift(); save(); syncLine(); } }catch(e){}
+    flushing = false; syncLine();
   }
-  setInterval(flush, 20000);
+  setInterval(flush, 20000); flush();
   const bd = ("BarcodeDetector" in window) ? new BarcodeDetector({formats:["qr_code"]}) : null;
   async function scan(){
     if(!stream) return;
