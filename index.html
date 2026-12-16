@@ -85,6 +85,8 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 #verdict .why{font-size:18px;opacity:.9;margin:0 0 26px}
 #verdict.good{background:var(--ok)}#verdict.bad{background:var(--bad)}#verdict.warn{background:var(--warn)}
 #verdict button{background:#fff;color:#000}
+.brief ol{margin:10px 0 0;padding-left:20px;color:#d8d3c8;font-size:15px}.brief li{margin:6px 0}
+#vTip{display:inline-block;margin:0 0 22px;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.25);font-size:15px}
 .log{list-style:none;padding:0;margin:10px 0 0;font-size:14px}
 .log li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
 .pairqr{width:240px;max-width:80%;margin:14px auto 6px;background:#fff;border-radius:16px;padding:12px}.pairqr canvas{width:100%;display:block;image-rendering:pixelated}
@@ -143,6 +145,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div id="hPair" style="display:none;text-align:center">
       <div class="pairqr"><canvas id="pairQr"></canvas></div>
       <p class="note">On the door phone, open the door page and tap "Pair with host", then point it at this code. The door can only check passes, never create them. After you cancel a guest, have the door scan this code again.</p>
+      <p class="note" style="color:#e9e4d8;border:1px solid #5a5750;border-radius:12px;padding:10px 12px;margin-top:12px"><b>Once they're paired, brief your door person.</b> The "Door briefing" is on their door page: scan every pass, glance at an ID or Instagram with the same name, screenshots show as expired, and amber or red means don't admit.</p>
     </div>
   </div>
   <div class="card">
@@ -168,6 +171,16 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div class="row" style="margin-top:14px;justify-content:center"><button id="dStart">Start scanning</button><button class="ghost" id="dPair">Pair with host</button></div>
     <p class="note">Keep the phone's clock on automatic. Allow camera access when asked.</p>
   </div>
+  <div class="card brief" id="dBrief">
+    <b>Door briefing · read before guests arrive</b>
+    <ol>
+      <li>Scan every guest's pass. Green means welcome.</li>
+      <li>On green, ask for a quick look at their ID or Instagram showing the same name. A photo of an ID is fine. Keep it casual, a glance is enough.</li>
+      <li>"Invited as …" under the name is the host's nickname for them. It's fine if it differs, as long as it's clearly the same person.</li>
+      <li>Red "Expired code" usually means a screenshot. Ask them to open the live pass from their link.</li>
+      <li>Amber "Already inside" or red "Fake" / "Cancelled": don't admit. Text the host if unsure.</li>
+    </ol>
+  </div>
   <div id="dScan" style="display:none">
     <p class="note" id="dMode" style="text-align:center"></p>
     <div class="cam"><video id="vid" playsinline muted></video><div class="frame"></div></div>
@@ -177,7 +190,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
   </div>
 </div></section>
 
-<div id="verdict"><div><p class="big" id="vBig"></p><p class="nm" id="vName"></p><p class="why" id="vWhy"></p><button id="vNext">Next guest</button></div></div>
+<div id="verdict"><div><p class="big" id="vBig"></p><p class="nm" id="vName"></p><p class="why" id="vWhy"></p><p id="vTip"></p><br><button id="vNext">Next guest</button></div></div>
 
 <script src="lib/qrcode.js"></script>
 <script src="lib/jsQR.js"></script>
@@ -344,6 +357,8 @@ function runDoor(){
   function verdict(kind,big,name,why){
     const v = $("verdict"); v.className = "on " + kind;
     $("vBig").textContent = big; $("vName").textContent = name || ""; $("vWhy").textContent = why || "";
+    const tip = $("vTip"); tip.textContent = kind==="good" && big==="Welcome" ? "Reminder: glance at their ID or Instagram for this name" : kind==="bad" && big==="Expired code" ? "Reminder: screenshots don't work, ask for the live pass" : big==="Paired" ? "Next: go through the Door briefing on this page together" : "";
+    tip.style.display = tip.textContent ? "" : "none";
     try{ navigator.vibrate && navigator.vibrate(kind==="good"?80:[200,100,200]) }catch(e){}
   }
   $("vNext").onclick = () => { $("verdict").className = ""; busy = false; };
@@ -375,7 +390,7 @@ function runDoor(){
     const shown = legal || p.n, inv = legal && legal.toLowerCase() !== p.n.toLowerCase() ? "Invited as " + p.n + ". " : "";
     if(s[p.i]) return verdict("warn","Already inside",shown,"Checked in at " + tm(s[p.i].at) + ". Do not admit twice.");
     s[p.i] = {n:shown,at:Date.now()}; save(); renderLog();
-    verdict("good","Welcome",shown,inv + "Quick check: their ID or Instagram shows this name.");
+    verdict("good","Welcome",shown,inv);
   }
   const bd = ("BarcodeDetector" in window) ? new BarcodeDetector({formats:["qr_code"]}) : null;
   async function scan(){
