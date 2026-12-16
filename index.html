@@ -34,25 +34,26 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 #home .logo{width:120px;height:120px}
 
 /* ticket */
-#ticket{min-height:100svh;display:none;place-items:center;padding:18px}
+#ticket{height:calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:none;place-items:center;padding:max(10px,1.6svh) 12px;overflow:hidden}
 #ticket.on{display:grid}
-.pass{position:relative;width:min(380px,100%);border-radius:28px;padding:30px 26px 26px;text-align:center;overflow:hidden;
+.pass{position:relative;width:min(400px,100%);max-height:100%;border-radius:28px;padding:max(14px,2.6svh) 22px max(12px,2.2svh);text-align:center;overflow:hidden;display:flex;flex-direction:column;align-items:center;
  background:radial-gradient(120% 80% at 50% 0%,#1d1c1a 0%,#0b0b0a 60%,#000 100%);box-shadow:0 0 0 1px #3a3833,0 30px 80px rgba(255,255,255,.05)}
 .pass::before{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.10) 48%,rgba(255,255,255,.22) 50%,rgba(255,255,255,.10) 52%,transparent 58%);animation:sheen 4.5s linear infinite;pointer-events:none}
 @keyframes sheen{from{transform:translateX(-45%)}to{transform:translateX(45%)}}
 .pass>*{position:relative}
-.pass .logo{width:72px;height:72px}
-.kicker{font:500 11px/1 Jost;letter-spacing:.42em;color:#a19d94;margin:18px 0 0;text-indent:.42em}
-.title{font:600 29px/1.05 Playfair,Georgia,serif;margin:10px 0 6px;letter-spacing:.01em}
+.pass .logo{width:clamp(88px,17svh,150px);height:clamp(88px,17svh,150px);flex:none}
+.pass p{margin:0}
+.kicker{font:500 11px/1 Jost;letter-spacing:.42em;color:#a19d94;margin-top:max(10px,1.8svh)!important;text-indent:.42em}
+.title{font:600 clamp(22px,3.9svh,32px)/1.05 Playfair,Georgia,serif;margin:max(6px,1.1svh) 0 max(4px,.7svh)!important;letter-spacing:.01em}
 .date{font:400 13px/1 Jost;letter-spacing:.34em;color:#bdb8ad;text-indent:.34em}
-.rule{height:1px;background:linear-gradient(90deg,transparent,#5a5750,transparent);margin:20px 0}
-.guest{font:italic 500 30px/1.1 Garamond,Georgia,serif;margin:0}
-.admit{font-size:11px;letter-spacing:.38em;color:#8a8780;margin:8px 0 0;text-indent:.38em}
-.qrbox{width:264px;max-width:86%;aspect-ratio:1;margin:22px auto 10px;background:#fff;border-radius:18px;padding:12px;position:relative}
+.rule{height:1px;width:100%;background:linear-gradient(90deg,transparent,#5a5750,transparent);margin:max(10px,2svh) 0;flex:none}
+.guest{font:italic 500 clamp(24px,4svh,32px)/1.1 Garamond,Georgia,serif}
+.admit{font-size:11px;letter-spacing:.38em;color:#8a8780;margin-top:max(4px,.8svh)!important;text-indent:.38em}
+.qrbox{width:min(290px,80vw,34svh);aspect-ratio:1;margin:max(10px,2svh) auto max(6px,1svh);background:#fff;border-radius:16px;padding:max(8px,1.3svh);flex:none}
 .qrbox canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
-.bar{height:3px;width:264px;max-width:86%;margin:0 auto;background:#222;border-radius:3px;overflow:hidden}
+.bar{height:3px;width:min(290px,80vw,34svh);margin:0 auto;background:#222;border-radius:3px;overflow:hidden;flex:none}
 .bar i{display:block;height:100%;background:#e9e4d8;width:100%;transform-origin:left}
-.clock{font:500 26px/1 Jost;letter-spacing:.12em;margin:16px 0 4px;font-variant-numeric:tabular-nums}
+.clock{font:500 clamp(18px,3.2svh,26px)/1 Jost;letter-spacing:.12em;margin:max(8px,1.6svh) 0 max(3px,.5svh)!important;font-variant-numeric:tabular-nums}
 .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3ccf6e;margin-right:8px;vertical-align:middle;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.25;transform:scale(.7)}}
 .live{font-size:12px;color:#8a8780;letter-spacing:.08em}
@@ -195,7 +196,7 @@ function drawQr(cv,text,level){
                          K = guest private key (this pass only), D = {t,d} display text
    QR:    GH2.P.G.C.w.S  w = 10-second window, S = guest signature over "P.G.w"            */
 async function runTicket(h){
-  show("ticket");
+  show("ticket"); document.documentElement.style.overflow = document.body.style.overflow = "hidden";
   try{
     const [, P, G, C, K, D] = h.split(".");
     const p = decJ(P), dd = decJ(D);
