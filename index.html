@@ -200,7 +200,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <div class="stat"><span id="dEv"></span><span><b id="dCount">0</b> checked in</span></div>
 
     <ul class="log" id="dLog"></ul>
-    <div class="row" style="margin-top:14px"><button class="ghost" id="dStop">Stop camera</button></div>
+    <div class="row" style="margin-top:14px"><button class="ghost" id="dStop">Stop camera</button><button class="ghost" id="dClear">Reset tonight's list (for testing)</button></div>
   </div>
 </div></section>
 
@@ -505,6 +505,7 @@ function runDoor(){
   }
   $("dStart").onclick = async () => { hostPub = await pubKey(D.pair.pub); pairing = false; $("dMode").textContent = ""; startCam(); };
   $("dPair").onclick = () => { pairing = true; $("dMode").textContent = "Point at the pairing code on the host's phone"; startCam(); };
+  $("dClear").onclick = () => { if(D.pair && confirm("Clear tonight's check-in list on this phone? Guests already scanned could then get in a second time.")){ D.seen[D.pair.e] = {}; save(); renderLog(); } };
   $("dStop").onclick = () => { if(stream) stream.getTracks().forEach(t=>t.stop()); stream = null; clearTimeout(timer); $("dScan").style.display="none"; $("dSetup").style.display="block"; setupLine(); };
   window.__ghCheck = async (text, isPair) => { pairing = !!isPair; if(D.pair && !isPair) hostPub = await pubKey(D.pair.pub); await check(text); const r=[$("vBig").textContent,$("vName").textContent,$("vWhy").textContent]; $("verdict").className=""; busy=false; return r };
 }
