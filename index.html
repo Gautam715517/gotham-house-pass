@@ -140,6 +140,13 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <input id="hDate" placeholder="12.18.2026">
     <p class="note" id="hEvent"></p>
   </div>
+  <details class="card" id="hSheetCard"><summary><b>Google Sheet</b> <span class="note" id="hSheetState">Not connected</span></summary>
+    <label for="hSheetUrl">Sheet web app link</label>
+    <input id="hSheetUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+    <label for="hSheetKey">Sheet key</label>
+    <input id="hSheetKey" type="password" autocomplete="off">
+    <div class="row" style="margin-top:12px"><button class="ghost" id="hSheetGo">Connect</button><span class="note" id="hSheetMsg"></span></div>
+  </details>
   <div class="card">
     <div class="row" style="justify-content:space-between"><b>Door phone</b><button class="ghost" id="hPairBtn">Show pairing code</button></div>
     <div id="hPair" style="display:none;text-align:center">
@@ -151,7 +158,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
   <div class="card">
     <label for="hNames">Add guests, one name per line</label>
     <textarea id="hNames" rows="4" placeholder="Jane Doe&#10;Alex Smith"></textarea>
-    <div class="row" style="margin-top:12px"><button id="hAdd">Create passes</button><span class="note" id="hMsg"></span></div>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="hLoad" style="display:none">Load "Yes" guests from sheet</button><button id="hAdd">Create passes</button><span class="note" id="hMsg"></span></div>
     <ul class="glist" id="hList"></ul>
   </div>
   <details class="card"><summary>Signing key backup</summary>
@@ -210,6 +217,7 @@ const store = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSO
 const signB = async (key,str) => b64u(await crypto.subtle.sign(SIG,key,te.encode(str)));
 const verifyB = async (key,sig,str) => { try{ return await crypto.subtle.verify(SIG,key,unb64u(sig),te.encode(str)) }catch(e){ return false } };
 const pubKey = raw => crypto.subtle.importKey("raw",unb64u(raw),EC,false,["verify"]);
+const post = (url, body) => fetch(url, {method:"POST", mode:"no-cors", body: JSON.stringify(body)});
 const tm = t => new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 
 function show(id){for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id===id)}
@@ -243,6 +251,7 @@ async function runTicket(h){
       store.set(nk, legal); $("claim").style.display = "none";
     }
     $("pass").style.display = "flex";
+    if(dd.s && !store.get("gh-sent-" + p.i, false)){ post(dd.s,{a:"claim",i:p.i,name:legal}).then(()=>store.set("gh-sent-" + p.i, true)).catch(()=>{}); }
     $("tTitle").textContent = dd.t; $("tDate").textContent = dd.d; $("tName").textContent = legal;
     const L = b64u(te.encode(legal));
     const gk = await crypto.subtle.importKey("pkcs8",unb64u(K),EC,false,["sign"]);
@@ -279,7 +288,37 @@ async function runHost(){
   const ev = () => slug(S.title,S.date);
   let HK = await hostKey();
   const gid = g => decJ(g.url.split("#t.")[1].split(".")[0]).i;
-  const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date,x:S.guests.filter(g=>g.e===ev()&&g.x).map(gid)});
+  const pairText = () => "GHP." + HK.pub + "." + encJ({e:ev(),t:S.title,d:S.date,x:S.guests.filter(g=>g.e===ev()&&g.x).map(gid),s:S.sheet?{u:S.sheet.url,k:S.sheet.door}:undefined});
+  function sheetUI(){
+    const on = !!S.sheet;
+    $("hSheetState").textContent = on ? "Connected" : "Not connected";
+    $("hLoad").style.display = on ? "" : "none";
+    if(on){ $("hSheetUrl").value = S.sheet.url; }
+  }
+  sheetUI();
+  $("hSheetGo").onclick = async () => {
+    const url = $("hSheetUrl").value.trim(), key = $("hSheetKey").value.trim();
+    if(!/^(https:\/\/script\.google(usercontent)?\.com\/|http:\/\/localhost)/.test(url) || !key){ $("hSheetMsg").textContent = "Paste the web app link and the sheet key."; return }
+    $("hSheetMsg").textContent = "Connecting…";
+    try{
+      const r = await (await fetch(url + "?action=config&k=" + encodeURIComponent(key))).json();
+      if(!r.ok) throw new Error(r.error || "failed");
+      S.sheet = {url, key, door: r.door}; save(); sheetUI(); refreshPair(); $("hSheetKey").value = "";
+      $("hSheetMsg").textContent = "Connected. Re-pair the door phone so it can record check-ins.";
+    }catch(e){ $("hSheetMsg").textContent = "Couldn't connect: " + e.message }
+  };
+  $("hLoad").onclick = async () => {
+    if(!S.date){ $("hMsg").textContent = "Add the event date first."; return }
+    $("hMsg").textContent = "Loading…";
+    try{
+      const r = await (await fetch(S.sheet.url + "?action=guests&k=" + encodeURIComponent(S.sheet.key) + "&date=" + encodeURIComponent(S.date))).json();
+      if(r.error) throw new Error(r.error);
+      const have = new Set(S.guests.filter(g => g.e === ev()).map(g => g.n.toLowerCase()));
+      const fresh = r.names.filter(n => !have.has(n.toLowerCase()));
+      $("hNames").value = fresh.join("\n");
+      $("hMsg").textContent = fresh.length ? fresh.length + " new guest" + (fresh.length>1?"s":"") + " loaded. Check the list, then Create passes." : "Everyone marked Yes already has a pass.";
+    }catch(e){ $("hMsg").textContent = "Couldn't load: " + e.message }
+  };
   const refreshPair = () => { if($("hPair").style.display!=="none") drawQr($("pairQr"),pairText(),"M") };
   const evLine = () => { $("hEvent").textContent = S.title && S.date ? "Event code: " + ev() : ""; refreshPair(); };
   $("hTitle").oninput = e => {S.title = e.target.value.trim(); save(); evLine()};
@@ -312,15 +351,19 @@ async function runHost(){
     if(!S.title || !S.date){ $("hMsg").textContent = "Add the event name and date first."; return }
     if(!names.length){ $("hMsg").textContent = "Add at least one name."; return }
     $("hMsg").textContent = "Creating…";
+    const rows = [];
     for(const n of names){
-      const P = encJ({i:b64u(crypto.getRandomValues(new Uint8Array(6))),n,e:ev()});
+      const id = b64u(crypto.getRandomValues(new Uint8Array(6)));
+      const P = encJ({i:id,n,e:ev()});
       const gkp = await crypto.subtle.generateKey(EC,true,["sign","verify"]);
       const G = b64u(await crypto.subtle.exportKey("raw",gkp.publicKey));
       const K = b64u(await crypto.subtle.exportKey("pkcs8",gkp.privateKey));
       const C = await signB(HK.priv, P+"."+G);
-      const D = encJ({t:S.title,d:S.date});
-      S.guests.push({n,e:ev(),url:location.origin+location.pathname+"#t."+[P,G,C,K,D].join(".")});
+      const D = encJ(S.sheet ? {t:S.title,d:S.date,s:S.sheet.url} : {t:S.title,d:S.date});
+      const url = location.origin+location.pathname+"#t."+[P,G,C,K,D].join(".");
+      S.guests.push({i:id,n,e:ev(),url}); rows.push({i:id,ev:S.title+" "+S.date,n,url});
     }
+    if(S.sheet){ try{ await post(S.sheet.url,{a:"add",k:S.sheet.key,rows}) }catch(e){ $("hMsg").textContent = "Passes made, but the sheet didn't update. Check your connection."; } }
     save(); $("hNames").value = ""; $("hMsg").textContent = names.length + " pass" + (names.length>1?"es":"") + " ready"; render();
   };
   $("hBackup").onclick = async () => { const t = "GHKEY." + encJ(HK.raw); try{ await navigator.clipboard.writeText(t); $("hKeyMsg").textContent = "Backup copied"; }catch(e){ prompt("Copy this backup", t) } };
@@ -365,7 +408,7 @@ function runDoor(){
   async function pairWith(text){
     const [tag, pub, ev] = text.split(".");
     if(tag !== "GHP") return verdict("bad","Not a pairing code","","Scan the pairing code on the host's phone.");
-    try{ await pubKey(pub); const e = decJ(ev); D.pair = {pub, e:e.e, t:e.t, d:e.d, x:e.x||[]}; }catch(err){ return verdict("bad","Pairing failed","","") }
+    try{ await pubKey(pub); const e = decJ(ev); D.pair = {pub, e:e.e, t:e.t, d:e.d, x:e.x||[], s:e.s||null}; }catch(err){ return verdict("bad","Pairing failed","","") }
     save(); hostPub = await pubKey(D.pair.pub); pairing = false; setupLine(); renderLog();
     const nx = D.pair.x.length;
     $("dMode").textContent = ""; verdict("good","Paired", D.pair.t, D.pair.d + ". " + (nx ? nx + " cancelled pass" + (nx>1?"es":"") + " blocked. " : "") + "Ready to scan guests.");
@@ -389,9 +432,19 @@ function runDoor(){
     const s = seen();
     const shown = legal || p.n, inv = legal && legal.toLowerCase() !== p.n.toLowerCase() ? "Invited as " + p.n + ". " : "";
     if(s[p.i]) return verdict("warn","Already inside",shown,"Checked in at " + tm(s[p.i].at) + ". Do not admit twice.");
-    s[p.i] = {n:shown,at:Date.now()}; save(); renderLog();
+    s[p.i] = {n:shown,at:Date.now()};
+    if(D.pair.s){ (D.q ||= []).push({a:"in",k:D.pair.s.k,i:p.i,n:p.n,legal,d:D.pair.d}); }
+    save(); renderLog(); flush();
     verdict("good","Welcome",shown,inv);
   }
+  let flushing = false;
+  async function flush(){
+    if(flushing || !D.pair || !D.pair.s || !(D.q && D.q.length)) return;
+    flushing = true;
+    try{ while(D.q.length){ await post(D.pair.s.u, D.q[0]); D.q.shift(); save(); } }catch(e){}
+    flushing = false;
+  }
+  setInterval(flush, 20000);
   const bd = ("BarcodeDetector" in window) ? new BarcodeDetector({formats:["qr_code"]}) : null;
   async function scan(){
     if(!stream) return;
