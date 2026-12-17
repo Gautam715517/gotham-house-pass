@@ -192,6 +192,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <label for="hNames">Add guests, one name per line</label>
     <textarea id="hNames" rows="4" placeholder="Jane Doe&#10;Alex Smith"></textarea>
     <div class="row" style="margin-top:12px"><button class="ghost" id="hLoad" style="display:none">Load "Yes" guests from sheet</button><button id="hAdd">Create passes</button><span class="note" id="hMsg"></span></div>
+    <label id="hAutoRow" style="display:none;margin-top:10px;font-size:14px;color:#cfc9bc"><input type="checkbox" id="hAuto" style="width:auto;margin-right:8px">Auto-create passes for new "Yes" guests while this app is open (checks every 2 min)</label>
     <input id="hFind" type="search" placeholder="Search guests" autocomplete="off" style="margin-top:14px">
     <ul class="glist" id="hList"></ul>
   </div>
@@ -345,7 +346,7 @@ async function runHost(){
   function sheetUI(){
     const on = !!S.sheet; if(on) status();
     $("hSheetState").textContent = on ? "Connected" : "Not connected";
-    $("hLoad").style.display = on ? "" : "none";
+    $("hLoad").style.display = on ? "" : "none"; $("hAutoRow").style.display = on ? "block" : "none";
     if(on){ $("hSheetUrl").value = S.sheet.url; }
   }
   sheetUI();
@@ -366,7 +367,7 @@ async function runHost(){
     try{
       const r = await (await fetch(S.sheet.url + "?action=guests&k=" + encodeURIComponent(S.sheet.key) + "&date=" + encodeURIComponent(S.date))).json();
       if(r.error) throw new Error(r.error);
-      const have = new Set(S.guests.filter(g => g.e === ev()).map(g => g.n.toLowerCase()));
+      const have = new Set(S.guests.filter(g => g.e === ev()).map(g => g.n.toLowerCase()).concat((S.gone||[]).filter(z => z.e === ev() && z.n).map(z => z.n.toLowerCase())));
       const fresh = r.guests.filter(g => !have.has(g.n.toLowerCase()));
       srcMap = {}; fresh.forEach(g => srcMap[g.n.toLowerCase()] = g.list);
       $("hNames").value = fresh.map(g => g.n).join("\n");
@@ -402,12 +403,28 @@ async function runHost(){
       rm.onclick = () => { g.x = !g.x; save(); render(); refreshPair(); $("hMsg").textContent = "Show the door phone the pairing code again to update it."; };
       if(g.x){
         const del = document.createElement("button"); del.className = "ghost"; del.textContent = "Delete";
-        del.onclick = () => { (S.gone ||= []).push({e:g.e,i:gid(g)}); S.guests.splice(S.guests.indexOf(g),1); save(); render(); refreshPair(); };
+        del.onclick = () => { (S.gone ||= []).push({e:g.e,i:gid(g),n:g.n}); S.guests.splice(S.guests.indexOf(g),1); save(); render(); refreshPair(); };
         act.append(rm,del);
       } else act.append(cp,op,rm); li.append(nm,act); list.append(li);
     });
   }
   render();
+  $("hAuto").checked = S.auto !== false;
+  $("hAuto").onchange = () => { S.auto = $("hAuto").checked; save(); if(S.auto) autoSync(); };
+  let syncing = false;
+  async function autoSync(){
+    if(syncing || S.auto === false || !S.sheet || !S.title || !S.date || document.hidden) return;
+    if($("hNames").value.trim() || document.activeElement === $("hNames")) return;   // don't touch names being typed
+    syncing = true;
+    try{
+      await $("hLoad").onclick();
+      const ns = $("hNames").value.split("\n").map(s=>s.trim()).filter(Boolean);
+      if(ns.length){ await $("hAdd").onclick(); $("hMsg").textContent = "Auto-created " + ns.length + " new pass" + (ns.length>1?"es":"") + ": " + ns.join(", ") + " (" + tm(Date.now()) + ")"; }
+      else $("hMsg").textContent = "All Yes guests have passes · checked " + tm(Date.now());
+    }catch(e){} finally{ syncing = false; }
+  }
+  setTimeout(autoSync, 1500); setInterval(autoSync, 120000);
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) autoSync(); });
   $("hAdd").onclick = async () => {
     const active = new Set(S.guests.filter(g => g.e === ev() && !g.x).map(g => g.n.toLowerCase()));
     const typed = $("hNames").value.split("\n").map(s=>s.trim()).filter(Boolean);
