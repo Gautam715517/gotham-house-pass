@@ -192,6 +192,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
     <label for="hNames">Add guests, one name per line</label>
     <textarea id="hNames" rows="4" placeholder="Jane Doe&#10;Alex Smith"></textarea>
     <div class="row" style="margin-top:12px"><button class="ghost" id="hLoad" style="display:none">Load "Yes" guests from sheet</button><button id="hAdd">Create passes</button><span class="note" id="hMsg"></span></div>
+    <input id="hFind" type="search" placeholder="Search guests" autocomplete="off" style="margin-top:14px">
     <ul class="glist" id="hList"></ul>
   </div>
   <details class="card"><summary>Backup / move to another browser</summary>
@@ -385,9 +386,11 @@ async function runHost(){
     $("hPair").style.display = open ? "block" : "none"; $("hPairBtn").textContent = open ? "Hide pairing code" : "Show pairing code";
     refreshPair();
   };
+  $("hFind").oninput = () => render();
   function render(){
     const list = $("hList"); list.textContent = "";
-    S.guests.filter(g => g.e === ev()).forEach(g => {
+    const q = ($("hFind").value || "").trim().toLowerCase();
+    S.guests.filter(g => g.e === ev() && (!q || g.n.toLowerCase().includes(q))).forEach(g => {
       const li = document.createElement("li");
       const nm = document.createElement("span"); nm.textContent = g.n + (g.x ? " (cancelled)" : ""); if(g.x) nm.style.cssText = "text-decoration:line-through;opacity:.5";
       const act = document.createElement("div"); act.className = "act";
