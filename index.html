@@ -116,6 +116,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 .log li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
 .pairqr{width:240px;max-width:80%;margin:14px auto 6px;background:#fff;border-radius:16px;padding:12px}.pairqr canvas{width:100%;display:block;image-rendering:pixelated}
 .pill{display:inline-block;font-size:13px;color:#cfc9bc;border:1px solid #444;border-radius:999px;padding:4px 12px}
+.pv-back{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;z-index:50;background:rgba(245,241,234,.95);color:#111;border:0;border-radius:999px;padding:10px 16px;font:600 15px system-ui,sans-serif;min-height:auto}
 .pv-tag{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font:600 13px/1.4 system-ui,sans-serif;letter-spacing:.12em;color:#111}
 </style>
 </head>
@@ -283,6 +284,8 @@ async function runTicket(h, preview){
       drawQr($("qr"), "GH-PREVIEW-NOT-VALID", "L");
       const tag = document.createElement("div"); tag.className = "pv-tag"; tag.textContent = "HOST PREVIEW · NOT VALID AT THE DOOR";
       $("qr").parentNode.style.position = "relative"; $("qr").style.opacity = ".15"; $("qr").parentNode.appendChild(tag);
+      const back = document.createElement("button"); back.className = "pv-back"; back.textContent = "‹ Back to host";
+      back.onclick = () => { location.hash = "host"; }; document.body.appendChild(back);
       return;
     }
     if(dd.s && !store.get("gh-sent-" + p.i, false)){ post(dd.s,Object.assign({a:"claim",i:p.i,name:legal}, (()=>{const x=store.get("gh-fl-"+p.i,null);return x?{first:x.f,last:x.l}:{}})())).then(()=>store.set("gh-sent-" + p.i, true)).catch(()=>{}); }
@@ -391,7 +394,7 @@ async function runHost(){
       const cp = document.createElement("button"); cp.textContent = "Copy link";
       cp.onclick = async () => { try{ await navigator.clipboard.writeText(g.url); cp.textContent = "Copied"; }catch(e){ prompt("Copy this link", g.url); } setTimeout(()=>cp.textContent="Copy link",1500) };
       const op = document.createElement("button"); op.className = "ghost"; op.textContent = "View";
-      op.onclick = () => window.open(g.url.replace("#t.","#v."),"_blank");
+      op.onclick = () => { location.hash = "v." + g.url.split("#t.")[1]; };
       const rm = document.createElement("button"); rm.className = "ghost"; rm.textContent = g.x ? "Restore" : "Cancel";
       rm.onclick = () => { g.x = !g.x; save(); render(); refreshPair(); $("hMsg").textContent = "Show the door phone the pairing code again to update it."; };
       if(g.x){
