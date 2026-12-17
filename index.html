@@ -116,6 +116,7 @@ h1{font:600 30px/1.1 Playfair,Georgia,serif;margin:18px 0 4px;text-align:center}
 .log li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
 .pairqr{width:240px;max-width:80%;margin:14px auto 6px;background:#fff;border-radius:16px;padding:12px}.pairqr canvas{width:100%;display:block;image-rendering:pixelated}
 .pill{display:inline-block;font-size:13px;color:#cfc9bc;border:1px solid #444;border-radius:999px;padding:4px 12px}
+.pv-tag{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font:600 13px/1.4 system-ui,sans-serif;letter-spacing:.12em;color:#111}
 </style>
 </head>
 <body>
@@ -258,14 +259,14 @@ function drawQr(cv,text,level){
    link:  #t.P.G.C.K.D   P = {i,n,e} signed fields, G = guest public key, C = host signature over "P.G",
                          K = guest private key (this pass only), D = {t,d} display text
    QR:    GH2.P.G.C.w.S  w = 10-second window, S = guest signature over "P.G.w"            */
-async function runTicket(h){
+async function runTicket(h, preview){
   show("ticket"); document.documentElement.style.overflow = document.body.style.overflow = "hidden";
   try{
     const [, P, G, C, K, D] = h.split(".");
     const p = decJ(P), dd = decJ(D);
     document.title = dd.t + " · Gotham House";
     const nk = "gh-name-" + p.i;
-    let legal = store.get(nk, "");
+    let legal = preview ? p.n : store.get(nk, "");
     if(!legal){
       $("cTitle").textContent = dd.t; $("cDate").textContent = dd.d; $("claim").style.display = "flex";
       legal = await new Promise(res => { $("claim").onsubmit = ev => {
@@ -277,6 +278,13 @@ async function runTicket(h){
       store.set(nk, legal); $("claim").style.display = "none";
     }
     $("pass").style.display = "flex";
+    if(preview){
+      $("tTitle").textContent = dd.t; $("tDate").textContent = dd.d; $("tName").textContent = p.n;
+      drawQr($("qr"), "GH-PREVIEW-NOT-VALID", "L");
+      const tag = document.createElement("div"); tag.className = "pv-tag"; tag.textContent = "HOST PREVIEW · NOT VALID AT THE DOOR";
+      $("qr").parentNode.style.position = "relative"; $("qr").style.opacity = ".15"; $("qr").parentNode.appendChild(tag);
+      return;
+    }
     if(dd.s && !store.get("gh-sent-" + p.i, false)){ post(dd.s,Object.assign({a:"claim",i:p.i,name:legal}, (()=>{const x=store.get("gh-fl-"+p.i,null);return x?{first:x.f,last:x.l}:{}})())).then(()=>store.set("gh-sent-" + p.i, true)).catch(()=>{}); }
     $("tTitle").textContent = dd.t; $("tDate").textContent = dd.d; $("tName").textContent = legal;
     const L = b64u(te.encode(legal));
@@ -383,7 +391,7 @@ async function runHost(){
       const cp = document.createElement("button"); cp.textContent = "Copy link";
       cp.onclick = async () => { try{ await navigator.clipboard.writeText(g.url); cp.textContent = "Copied"; }catch(e){ prompt("Copy this link", g.url); } setTimeout(()=>cp.textContent="Copy link",1500) };
       const op = document.createElement("button"); op.className = "ghost"; op.textContent = "View";
-      op.onclick = () => window.open(g.url,"_blank");
+      op.onclick = () => window.open(g.url.replace("#t.","#v."),"_blank");
       const rm = document.createElement("button"); rm.className = "ghost"; rm.textContent = g.x ? "Restore" : "Cancel";
       rm.onclick = () => { g.x = !g.x; save(); render(); refreshPair(); $("hMsg").textContent = "Show the door phone the pairing code again to update it."; };
       if(g.x){
@@ -553,6 +561,7 @@ function runDoor(){
 function route(){
   const h = location.hash.slice(1);
   if(h.startsWith("t.")) runTicket(h);
+  else if(h.startsWith("v.")) runTicket(h, true);
   else if(h === "host") runHost();
   else if(h === "door") runDoor();
   else show("home");
